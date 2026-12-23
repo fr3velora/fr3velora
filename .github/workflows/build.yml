@@ -1,0 +1,99 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # ===== 1. EKSTRAK ZIP DI ROOT PROJECT =====
+      - name: Cari dan ekstrak ZIP di root
+        run: |
+          set -euo pipefail
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Tidak ada file .zip di root project. Build dibatalkan."
+            exit 1
+          fi
+          echo "Menemukan ZIP: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d .
+          echo "Isi direktori setelah ekstrak:"
+          ls -la
+
+      # ===== 2. VALIDASI STRUKTUR PROJECT =====
+      - name: Validasi gradlew dan struktur project
+        run: |
+          set -euo pipefail
+          if [ ! -f "./gradlew" ]; then
+            echo "::error::gradlew tidak ditemukan setelah ekstrak ZIP."
+            exit 1
+          fi
+          if [ ! -d "./app" ]; then
+            echo "::error::Folder app/ tidak ditemukan. Struktur project tidak valid."
+            exit 1
+          fi
+          echo "Struktur project valid."
+
+      # ===== 3. SETUP JAVA & GRADLE =====
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      # ===== 4. BUILD =====
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build Release APK (unsigned)
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      # ===== 5. RENAME APK TANPA SUFFIX DEBUG/RELEASE =====
+      - name: Rename APK dengan tanggal dan tahun
+        run: |
+          set -euo pipefail
+          DATE=$(TZ=Asia/Jakarta date +%Y-%m-%d)
+          YEAR=$(TZ=Asia/Jakarta date +%Y)
+          mkdir -p dist/debug dist/release
+
+          for f in app/build/outputs/apk/debug/*.apk; do
+            [ -e "$f" ] || continue
+            cp "$f" "dist/debug/fr3velora-${DATE}-${YEAR}.apk"
+          done
+
+          for f in app/build/outputs/apk/release/*.apk; do
+            [ -e "$f" ] || continue
+            cp "$f" "dist/release/fr3velora-${DATE}-${YEAR}.apk"
+          done
+
+          echo "Hasil rename:"
+          ls -la dist/debug dist/release
+
+      # ===== 6. UPLOAD =====
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: fr3velora-debug
+          path: dist/debug/*.apk
+          retention-days: 14
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: fr3velora-release
+          path: dist/release/*.apk
+          retention-days: 14
