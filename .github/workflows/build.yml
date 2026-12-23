@@ -1,7 +1,7 @@
 name: Build APK (Manual)
 
 on:
-  workflow_dispatch:   # hanya manual dari tab Actions
+  workflow_dispatch:
 
 jobs:
   build:
@@ -43,14 +43,18 @@ jobs:
           DATE=$(TZ=Asia/Jakarta date +%Y-%m-%d)
           YEAR=$(TZ=Asia/Jakarta date +%Y)
           mkdir -p dist/debug dist/release
+
           for f in app/build/outputs/apk/debug/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/debug/fr3velora-${DATE}-${YEAR}.apk"
           done
+
           for f in app/build/outputs/apk/release/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/release/fr3velora-${DATE}-${YEAR}.apk"
           done
+
+          echo "Hasil rename:"
           ls -la dist/debug dist/release
 
       - name: Upload Debug APK
