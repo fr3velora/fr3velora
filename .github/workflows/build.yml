@@ -1,9 +1,7 @@
-name: Build APK
+name: Build APK (Manual)
 
 on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+  workflow_dispatch:   # hanya manual dari tab Actions
 
 jobs:
   build:
@@ -14,61 +12,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # ===== 1. EKSTRAK ZIP DI ROOT PROJECT =====
-      - name: Cari dan ekstrak ZIP di root
+      - name: Validasi struktur project
         run: |
           set -euo pipefail
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "::error::Tidak ada file .zip di root project. Build dibatalkan."
-            exit 1
-          fi
-          echo "Menemukan ZIP: $ZIP_FILE"
-          mkdir -p .extracted
-          unzip -o "$ZIP_FILE" -d .extracted
-          echo "Isi .extracted:"
-          ls -la .extracted
-
-      # ===== 2. NORMALISASI STRUKTUR KE ROOT =====
-      - name: Pindahkan isi project ke root
-        run: |
-          set -euo pipefail
-
-          # Jika gradlew langsung di .extracted, pindahkan semua
-          if [ -f ".extracted/gradlew" ]; then
-            SRC=".extracted"
-          else
-            # Cari folder yang berisi gradlew (maksimal 2 level)
-            GRADLEW_PATH=$(find .extracted -maxdepth 3 -type f -name "gradlew" | head -n 1)
-            if [ -z "$GRADLEW_PATH" ]; then
-              echo "::error::gradlew tidak ditemukan di dalam ZIP."
-              exit 1
-            fi
-            SRC=$(dirname "$GRADLEW_PATH")
-            echo "Project berada di subfolder: $SRC"
-          fi
-
-          # Pindahkan seluruh isi project ke root repo
-          shopt -s dotglob
-          cp -a "$SRC"/* .
-          echo "Isi root setelah normalisasi:"
-          ls -la
-
-      # ===== 3. VALIDASI STRUKTUR PROJECT =====
-      - name: Validasi gradlew dan struktur project
-        run: |
-          set -euo pipefail
-          if [ ! -f "./gradlew" ]; then
-            echo "::error::gradlew tidak ditemukan setelah normalisasi."
-            exit 1
-          fi
-          if [ ! -d "./app" ]; then
-            echo "::error::Folder app/ tidak ditemukan. Struktur project tidak valid."
-            exit 1
-          fi
+          [ -f "./gradlew" ] || { echo "::error::gradlew tidak ditemukan. Jalankan workflow Extract ZIP dulu."; exit 1; }
+          [ -d "./app" ]     || { echo "::error::folder app/ tidak ditemukan."; exit 1; }
           echo "Struktur project valid."
 
-      # ===== 4. SETUP JAVA & GRADLE =====
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -81,35 +31,28 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      # ===== 5. BUILD =====
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK (unsigned)
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      # ===== 6. RENAME APK DENGAN TANGGAL & TAHUN =====
       - name: Rename APK dengan tanggal dan tahun
         run: |
           set -euo pipefail
           DATE=$(TZ=Asia/Jakarta date +%Y-%m-%d)
           YEAR=$(TZ=Asia/Jakarta date +%Y)
           mkdir -p dist/debug dist/release
-
           for f in app/build/outputs/apk/debug/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/debug/fr3velora-${DATE}-${YEAR}.apk"
           done
-
           for f in app/build/outputs/apk/release/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/release/fr3velora-${DATE}-${YEAR}.apk"
           done
-
-          echo "Hasil rename:"
           ls -la dist/debug dist/release
 
-      # ===== 7. UPLOAD =====
       - name: Upload Debug APK
         uses: actions/upload-artifact@v6
         with:
