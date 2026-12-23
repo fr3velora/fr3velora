@@ -4,14 +4,15 @@ on:
   push:
     branches: [ main, master ]
     paths:
-      - '*.zip'            # hanya jalan kalau ada ZIP baru di root
+      - '*.zip'
   workflow_dispatch:
 
 jobs:
   extract:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
-      contents: write      # butuh izin commit balik ke repo
+      contents: write
 
     steps:
       - name: Checkout
@@ -26,7 +27,7 @@ jobs:
             exit 1
           fi
           echo "ZIP ditemukan: $ZIP_FILE"
-          echo "ZIP_FILE=$ZIP_FILE" >> $GITHUB_ENV
+          echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
 
       - name: Ekstrak ke folder sementara
         run: |
@@ -50,17 +51,12 @@ jobs:
             fi
             SRC=$(dirname "$GRADLEW_PATH")
           fi
-          echo "Project di: $SRC"
-          echo "SRC=$SRC" >> $GITHUB_ENV
+          echo "Project berada di: $SRC"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
 
       - name: Hapus data project lama & timpa dengan hasil ekstrak
         run: |
           set -euo pipefail
-          # Hapus file/folder project lama, tapi JAGA:
-          # - .git
-          # - .github (workflow)
-          # - file ZIP sumber
-          # - README.md (opsional, hapus jika mau)
           for item in * .[!.]*; do
             case "$item" in
               .git|.github|.extracted|"$ZIP_FILE"|README.md|.|..) continue ;;
@@ -69,7 +65,6 @@ jobs:
             rm -rf -- "$item"
           done
 
-          # Salin isi project dari hasil ekstrak ke root
           shopt -s dotglob
           cp -a "$SRC"/* .
           rm -rf .extracted
