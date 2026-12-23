@@ -15,9 +15,8 @@ jobs:
       - name: Validasi struktur project
         run: |
           set -euo pipefail
-          [ -f "./gradlew" ] || { echo "::error::gradlew tidak ditemukan. Jalankan workflow Extract ZIP dulu."; exit 1; }
+          [ -f "./gradlew" ] || { echo "::error::gradlew tidak ditemukan. Jalankan Extract ZIP dulu."; exit 1; }
           [ -d "./app" ]     || { echo "::error::folder app/ tidak ditemukan."; exit 1; }
-          echo "Struktur project valid."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -43,18 +42,14 @@ jobs:
           DATE=$(TZ=Asia/Jakarta date +%Y-%m-%d)
           YEAR=$(TZ=Asia/Jakarta date +%Y)
           mkdir -p dist/debug dist/release
-
           for f in app/build/outputs/apk/debug/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/debug/fr3velora-${DATE}-${YEAR}.apk"
           done
-
           for f in app/build/outputs/apk/release/*.apk; do
             [ -e "$f" ] || continue
             cp "$f" "dist/release/fr3velora-${DATE}-${YEAR}.apk"
           done
-
-          echo "Hasil rename:"
           ls -la dist/debug dist/release
 
       - name: Upload Debug APK
