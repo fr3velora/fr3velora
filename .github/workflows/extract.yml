@@ -1,0 +1,98 @@
+name: Extract ZIP to Repo
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - '*.zip'            # hanya jalan kalau ada ZIP baru di root
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # butuh izin commit balik ke repo
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cari ZIP di root
+        run: |
+          set -euo pipefail
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Tidak ada file .zip di root repo."
+            exit 1
+          fi
+          echo "ZIP ditemukan: $ZIP_FILE"
+          echo "ZIP_FILE=$ZIP_FILE" >> $GITHUB_ENV
+
+      - name: Ekstrak ke folder sementara
+        run: |
+          set -euo pipefail
+          rm -rf .extracted
+          mkdir -p .extracted
+          unzip -o "$ZIP_FILE" -d .extracted
+          echo "Isi .extracted:"
+          ls -la .extracted
+
+      - name: Deteksi lokasi project
+        run: |
+          set -euo pipefail
+          if [ -f ".extracted/gradlew" ]; then
+            SRC=".extracted"
+          else
+            GRADLEW_PATH=$(find .extracted -maxdepth 3 -type f -name "gradlew" | head -n 1)
+            if [ -z "$GRADLEW_PATH" ]; then
+              echo "::error::gradlew tidak ditemukan di dalam ZIP."
+              exit 1
+            fi
+            SRC=$(dirname "$GRADLEW_PATH")
+          fi
+          echo "Project di: $SRC"
+          echo "SRC=$SRC" >> $GITHUB_ENV
+
+      - name: Hapus data project lama & timpa dengan hasil ekstrak
+        run: |
+          set -euo pipefail
+          # Hapus file/folder project lama, tapi JAGA:
+          # - .git
+          # - .github (workflow)
+          # - file ZIP sumber
+          # - README.md (opsional, hapus jika mau)
+          for item in * .[!.]*; do
+            case "$item" in
+              .git|.github|.extracted|"$ZIP_FILE"|README.md|.|..) continue ;;
+            esac
+            echo "Menghapus: $item"
+            rm -rf -- "$item"
+          done
+
+          # Salin isi project dari hasil ekstrak ke root
+          shopt -s dotglob
+          cp -a "$SRC"/* .
+          rm -rf .extracted
+
+          echo "Isi root setelah timpa:"
+          ls -la
+
+      - name: Validasi hasil ekstrak
+        run: |
+          set -euo pipefail
+          [ -f "./gradlew" ] || { echo "::error::gradlew tidak ada setelah timpa."; exit 1; }
+          [ -d "./app" ]     || { echo "::error::folder app/ tidak ada setelah timpa."; exit 1; }
+          echo "Struktur project valid."
+
+      - name: Commit & push hasil ekstrak
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan untuk di-commit."
+          else
+            git commit -m "chore: ekstrak ZIP terbaru ($ZIP_FILE)"
+            git push
+          fi
