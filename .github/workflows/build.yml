@@ -24,16 +24,42 @@ jobs:
             exit 1
           fi
           echo "Menemukan ZIP: $ZIP_FILE"
-          unzip -o "$ZIP_FILE" -d .
-          echo "Isi direktori setelah ekstrak:"
+          mkdir -p .extracted
+          unzip -o "$ZIP_FILE" -d .extracted
+          echo "Isi .extracted:"
+          ls -la .extracted
+
+      # ===== 2. NORMALISASI STRUKTUR KE ROOT =====
+      - name: Pindahkan isi project ke root
+        run: |
+          set -euo pipefail
+
+          # Jika gradlew langsung di .extracted, pindahkan semua
+          if [ -f ".extracted/gradlew" ]; then
+            SRC=".extracted"
+          else
+            # Cari folder yang berisi gradlew (maksimal 2 level)
+            GRADLEW_PATH=$(find .extracted -maxdepth 3 -type f -name "gradlew" | head -n 1)
+            if [ -z "$GRADLEW_PATH" ]; then
+              echo "::error::gradlew tidak ditemukan di dalam ZIP."
+              exit 1
+            fi
+            SRC=$(dirname "$GRADLEW_PATH")
+            echo "Project berada di subfolder: $SRC"
+          fi
+
+          # Pindahkan seluruh isi project ke root repo
+          shopt -s dotglob
+          cp -a "$SRC"/* .
+          echo "Isi root setelah normalisasi:"
           ls -la
 
-      # ===== 2. VALIDASI STRUKTUR PROJECT =====
+      # ===== 3. VALIDASI STRUKTUR PROJECT =====
       - name: Validasi gradlew dan struktur project
         run: |
           set -euo pipefail
           if [ ! -f "./gradlew" ]; then
-            echo "::error::gradlew tidak ditemukan setelah ekstrak ZIP."
+            echo "::error::gradlew tidak ditemukan setelah normalisasi."
             exit 1
           fi
           if [ ! -d "./app" ]; then
@@ -42,7 +68,7 @@ jobs:
           fi
           echo "Struktur project valid."
 
-      # ===== 3. SETUP JAVA & GRADLE =====
+      # ===== 4. SETUP JAVA & GRADLE =====
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:
@@ -55,14 +81,14 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      # ===== 4. BUILD =====
+      # ===== 5. BUILD =====
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build Release APK (unsigned)
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      # ===== 5. RENAME APK TANPA SUFFIX DEBUG/RELEASE =====
+      # ===== 6. RENAME APK DENGAN TANGGAL & TAHUN =====
       - name: Rename APK dengan tanggal dan tahun
         run: |
           set -euo pipefail
@@ -83,7 +109,7 @@ jobs:
           echo "Hasil rename:"
           ls -la dist/debug dist/release
 
-      # ===== 6. UPLOAD =====
+      # ===== 7. UPLOAD =====
       - name: Upload Debug APK
         uses: actions/upload-artifact@v6
         with:
