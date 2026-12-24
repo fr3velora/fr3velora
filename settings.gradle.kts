@@ -28,3 +28,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "fr3velora"
 include(":app")
+include(":plugin")
